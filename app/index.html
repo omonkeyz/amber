@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Amber</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- icon ribbon -->
+      <nav id="ribbon">
+        <button class="ib" id="rb-toggle-left" title="Toggle sidebar" data-icon="sidebar"></button>
+        <div class="ribbon-gap"></div>
+        <button class="ib" id="rb-switcher" title="Quick switcher (Ctrl O)" data-icon="file-search"></button>
+        <button class="ib" id="rb-graph" title="Graph view (Ctrl G)" data-icon="graph"></button>
+        <div class="grow"></div>
+        <img src="/src/amber.svg" alt="Amber" class="ribbon-logo" title="Amber" />
+      </nav>
+
+      <!-- left sidebar -->
+      <aside id="left">
+        <div class="side-head" data-tauri-drag-region>
+          <button class="ib tab-ib active" data-pane="files" title="Files" data-icon="folder"></button>
+          <button class="ib tab-ib" data-pane="search" title="Search" data-icon="search"></button>
+          <button class="ib tab-ib" data-pane="bookmarks" title="Bookmarks" data-icon="bookmark"></button>
+          <button class="ib tab-ib" data-pane="recent" title="Recently changed" data-icon="clock"></button>
+        </div>
+
+        <section class="pane" id="pane-files">
+          <div class="pane-tools">
+            <span class="pane-title">Files</span>
+            <button class="ib small" id="collapse-all" title="Collapse all" data-icon="collapse"></button>
+          </div>
+          <div id="tree" tabindex="0"><div id="tree-space"></div></div>
+        </section>
+
+        <section class="pane" id="pane-search" hidden>
+          <div class="search-field">
+            <span class="sf-icon" data-icon="search"></span>
+            <input id="side-search" placeholder="Search..." autocomplete="off" spellcheck="false" />
+            <button class="ib small" id="case-btn" title="Match case">Aa</button>
+          </div>
+          <div class="search-meta" id="side-search-meta"></div>
+          <div id="side-results" class="list"></div>
+        </section>
+
+        <section class="pane" id="pane-bookmarks" hidden>
+          <div class="pane-tools"><span class="pane-title">Bookmarks</span></div>
+          <div id="bookmark-list" class="list"></div>
+        </section>
+
+        <section class="pane" id="pane-recent" hidden>
+          <div class="pane-tools"><span class="pane-title">Changed in the last 3 days</span></div>
+          <div id="recent-list" class="list"></div>
+        </section>
+
+        <footer class="vault-bar">
+          <button class="vault-pick" id="vault-pick" title="Open another vault">
+          <span class="vault-chev" data-icon="updown"></span>
+          <span class="vault-name" id="vault-name"></span>
+          </button>
+          <span class="vault-count" id="vault-count"></span>
+          <div class="grow"></div>
+          <button class="ib small" id="stats-btn" title="Index details" data-icon="info"></button>
+        </footer>
+      </aside>
+
+      <!-- main: tabs + view -->
+      <section id="main">
+        <div class="tabbar" data-tauri-drag-region>
+          <div id="tabs"></div>
+          <button class="ib small" id="new-tab" title="New tab (Ctrl T)" data-icon="plus"></button>
+          <div class="grow" data-tauri-drag-region></div>
+          <button class="ib small" id="toggle-right" title="Toggle right sidebar" data-icon="panel-right"></button>
+        </div>
+        <div class="viewhead">
+          <button class="ib small" id="nav-back" title="Back" data-icon="left"></button>
+          <button class="ib small" id="nav-fwd" title="Forward" data-icon="right"></button>
+          <div class="view-title" id="view-title"></div>
+          <button class="ib small" id="star" title="Bookmark this note" data-icon="bookmark"></button>
+        </div>
+        <div id="center">
+          <div id="empty" class="empty">
+            <img src="/src/amber.svg" alt="" />
+            <h2>No note open</h2>
+            <div class="empty-actions">
+              <a id="ea-switch">Go to file <kbd>Ctrl O</kbd></a>
+              <a id="ea-search">Search the vault <kbd>Ctrl Shift F</kbd></a>
+              <a id="ea-graph">Open graph view <kbd>Ctrl G</kbd></a>
+              <a id="ea-recent">Recently changed notes</a>
+            </div>
+          </div>
+          <div id="graph" hidden></div>
+          <article id="note" hidden>
+            <div class="crumbs" id="crumbs"></div>
+            <h1 id="note-title"></h1>
+            <div class="tags" id="note-tags"></div>
+            <div id="note-body" class="md"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- right sidebar -->
+      <aside id="right">
+        <div class="side-head" data-tauri-drag-region>
+          <span class="right-title">Outline &amp; links</span>
+        </div>
+        <div class="right-body">
+        <div class="section-label">Outline</div>
+        <nav id="outline" class="panel"><div class="muted">No note open</div></nav>
+        <div class="section-label" id="backlinks-label">Backlinks</div>
+        <div id="backlinks" class="panel"><div class="muted">No note open</div></div>
+        </div>
+      </aside>
+
+      <div class="winctl">
+        <button id="w-min" title="Minimize" data-icon="w-min"></button>
+        <button id="w-max" title="Maximize" data-icon="w-max"></button>
+        <button id="w-close" class="close" title="Close" data-icon="w-close"></button>
+      </div>
+      <div id="status-pill"></div>
+    </div>
+
+    <div id="palette" hidden>
+      <div class="palette-box">
+        <input id="palette-input" placeholder="Find or open a note..." autocomplete="off" spellcheck="false" />
+        <div id="palette-results"></div>
+        <div class="palette-foot"><span>↑↓ to move</span><span>↵ to open</span><span>Ctrl ↵ new tab</span><span>esc to close</span><span id="palette-ms"></span></div>
+      </div>
+    </div>
+
+    <div id="welcome" hidden>
+      <img src="/src/amber.svg" alt="" />
+      <h1>Welcome to Amber</h1>
+      <p>Choose the folder with your notes. An Obsidian vault or any folder of Markdown files works.<br />Amber only reads your notes; it never changes them.</p>
+      <button id="welcome-pick">Choose folder</button>
+      <p class="welcome-error" id="welcome-error"></p>
+    </div>
+
+    <div id="stats-pop" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Amber",
+  "version": "0.1.0",
+  "identifier": "com.amber.vault",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build && cargo build --release --manifest-path ../Cargo.toml"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "Amber", "width": 1440, "height": 900, "minWidth": 900, "minHeight": 560, "decorations": false,
+        "backgroundColor": "#16171b" }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "omonkeyz",
+    "homepage": "https://github.com/omonkeyz/amber",
+    "shortDescription": "Fast notes app and search tools for people and AI agents",
+    "resources": { "../../target/release/amber.exe": "amber.exe" },
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" } },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+  }
+}
