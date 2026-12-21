@@ -1,11 +1,6 @@
-.. image:: app/src-tauri/icons/icon.png
-   :alt: Amber logo
-   :width: 160px
-   :align: center
-
-=====
-Amber
-=====
+.. image:: app/banner.png
+   :alt: Amber
+   :width: 100%
 
 A fast window for a folder of Markdown notes (such as an Obsidian vault), plus search tools
 that AI agents can use. Built for very big vaults. Amber only reads your notes; it never
