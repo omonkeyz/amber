@@ -1,6 +1,6 @@
 //! SQLite index of the vault mirror: notes, aliases, links, full text, raw text for grep.
 use rayon::prelude::*;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, TransactionBehavior};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -279,10 +279,10 @@ pub fn update(con: &mut Connection, cfg: &Config) -> Result<UpdateStats, String>
     con.execute_batch("PRAGMA synchronous=OFF; PRAGMA cache_size=-262144;").map_err(|e| e.to_string())?;
     // Removed notes first, then changed notes in batches: parse a batch in parallel, write it,
     // commit, and drop it, so a first build of a huge vault never holds every note in memory.
-    let tx = con.transaction().map_err(|e| e.to_string())?;
+    let tx = con.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
     for (rel, (id, _, _)) in &known {
         if !seen_md.contains(rel.as_str()) {
-            delete(&tx, *id, grams).map_err(|e| e.to_string())?;
+            delete(&tx, *id, rel, grams).map_err(|e| e.to_string())?;
             stats.removed += 1;
         }
     }
@@ -300,14 +300,18 @@ pub fn update(con: &mut Connection, cfg: &Config) -> Result<UpdateStats, String>
                 Some((Parsed { rel: rel.to_string(), size: fi.size, mtime: fi.mtime, raw, note, hash }, *old))
             })
             .collect();
-        let tx = con.transaction().map_err(|e| e.to_string())?;
+        let tx = con.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
         for (p, old) in &parsed {
             match old {
                 Some(id) => {
-                    delete(&tx, *id, grams).map_err(|e| e.to_string())?;
+                    delete(&tx, *id, &p.rel, grams).map_err(|e| e.to_string())?;
                     stats.changed += 1;
                 }
                 None => stats.added += 1,
+            }
+            // Another Amber (an agent's, or the window) may have added it since we looked.
+            if let Ok(id) = tx.query_row("SELECT id FROM notes WHERE rel=?1", [&p.rel], |r| r.get(0)) {
+                delete(&tx, id, &p.rel, grams).map_err(|e| e.to_string())?;
             }
             store(&tx, p, grams).map_err(|e| e.to_string())?;
         }
@@ -315,7 +319,7 @@ pub fn update(con: &mut Connection, cfg: &Config) -> Result<UpdateStats, String>
         tx.commit().map_err(|e| e.to_string())?;
     }
 
-    let tx = con.transaction().map_err(|e| e.to_string())?;
+    let tx = con.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
     if stats.added + stats.changed + stats.removed > 0 || folders_empty(&tx) {
         rebuild_folders(&tx).map_err(|e| e.to_string())?;
     }
@@ -329,6 +333,7 @@ pub fn update(con: &mut Connection, cfg: &Config) -> Result<UpdateStats, String>
     tx.execute("INSERT OR REPLACE INTO meta VALUES ('indexed_at', ?1)", params![now().to_string()])
         .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
+    repair(con).map_err(|e| e.to_string())?;
     con.execute_batch("PRAGMA synchronous=NORMAL;").map_err(|e| e.to_string())?;
     stats.notes = seen_md.len();
     stats.grams_pending = !grams_ready(con);
@@ -338,6 +343,28 @@ pub fn update(con: &mut Connection, cfg: &Config) -> Result<UpdateStats, String>
 
 fn folders_empty(con: &Connection) -> bool {
     con.query_row("SELECT NOT EXISTS (SELECT 1 FROM folders)", [], |r| r.get(0)).unwrap_or(true)
+}
+
+/// The name and exact-text indexes must hold exactly the notes there are. If they do not (an older
+/// Amber changed the index, say), searches would miss notes or fail, so build them again.
+fn repair(con: &Connection) -> rusqlite::Result<()> {
+    let differs = |index: &str, table: &str| -> rusqlite::Result<bool> {
+        con.query_row(
+            &format!(
+                "SELECT EXISTS(SELECT id FROM {index}_docsize EXCEPT SELECT id FROM {table})
+                     OR EXISTS(SELECT id FROM {table} EXCEPT SELECT id FROM {index}_docsize)"
+            ),
+            [],
+            |r| r.get(0),
+        )
+    };
+    if differs("paths", "notes")? {
+        con.execute_batch("INSERT INTO paths(paths) VALUES('rebuild');")?;
+    }
+    if grams_ready(con) && differs("grams", "texts")? {
+        con.execute("INSERT OR REPLACE INTO meta VALUES ('grams_built', '0')", [])?; // build_grams follows
+    }
+    Ok(())
 }
 
 /// Recount every folder from the notes' paths: direct notes, all notes below, subfolders.
@@ -376,7 +403,11 @@ fn rebuild_folders(con: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-fn delete(con: &Connection, id: i64, grams: bool) -> rusqlite::Result<()> {
+fn delete(con: &Connection, id: i64, rel: &str, grams: bool) -> rusqlite::Result<()> {
+    // Ids are reused, so make sure this one still belongs to the note we mean.
+    if !con.prepare_cached("SELECT 1 FROM notes WHERE id=?1 AND rel=?2")?.exists(params![id, rel])? {
+        return Ok(());
+    }
     // The trigram index needs the old text to remove it, so this runs before `texts` is cleared.
     // While the trigram index is pending it holds nothing, and it is rebuilt from `texts` later.
     if grams {

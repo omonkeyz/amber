@@ -163,7 +163,7 @@ pub fn find(con: &Connection, cfg: &Config, query: &str, tops: &[String], limit:
     let mut cands: Vec<(String, String)> = vec![]; // (rel, hash or "")
     {
         let mut st = con.prepare_cached(&note_sql).map_err(e)?;
-        cands.extend(st.query_map(params_from_iter(pats.iter()), |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?.flatten());
+        cands.extend(st.query_map(params_from_iter(pats.iter()), |r| Ok((r.get(0)?, r.get(1)?))).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?);
         let mut st = con.prepare_cached(&format!("SELECT rel FROM other_files WHERE {}", like_all("rel"))).map_err(e)?;
         cands.extend(st.query_map(params_from_iter(pats.iter()), |r| Ok((r.get::<_, String>(0)?, String::new()))).map_err(e)?.flatten());
     }

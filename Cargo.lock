@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "amber"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rayon",
  "regex",
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "amber-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "amber",
  "rusqlite",

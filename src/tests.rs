@@ -344,3 +344,49 @@ fn choosing_a_vault_keeps_other_settings() {
     assert_eq!(kept["vaults"], serde_json::from_str::<Value>(&before).unwrap()["vaults"]);
     std::fs::write(&file, before).unwrap();
 }
+
+/// Name search must not go quiet when the name index no longer matches the notes.
+#[test]
+fn damaged_indexes_are_repaired() {
+    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let (cfg, mut con) = setup();
+    let names = |con: &mut Connection| rels(&run(con, &cfg, "find", json!({"name": "alpha"})));
+    assert_eq!(names(&mut con), vec!["Projects/Alpha.md"]);
+    // As a program that does not know these indexes would leave them: one entry too many, one missing.
+    con.execute("INSERT INTO paths(rowid, rel_lower) VALUES (999999, 'projects/alpha old')", []).unwrap();
+    con.execute("INSERT INTO paths(paths, rowid, rel_lower) SELECT 'delete', id, rel_lower FROM notes WHERE rel='Projects/Alpha.md'", []).unwrap();
+    con.execute("INSERT INTO grams(grams, rowid, text) SELECT 'delete', id, text FROM texts WHERE id=(SELECT id FROM notes WHERE rel='Projects/Alpha.md')", []).unwrap();
+    index::update(&mut con, &cfg).unwrap();
+    index::build_grams(&con).unwrap();
+    assert_eq!(names(&mut con), vec!["Projects/Alpha.md"]);
+    assert_eq!(run(&mut con, &cfg, "grep", json!({"pattern": "session locking"}))["files"], 1);
+}
+
+/// Agents and the window update the same index at the same time.
+#[test]
+fn updates_at_the_same_time() {
+    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let (cfg, mut con) = setup();
+    let dir = cfg.mirror.join("Busy");
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..60 {
+        std::fs::write(dir.join(format!("Busy {i}.md")), format!("# Busy {i}\nbuzzword {i}\n")).unwrap();
+    }
+    let all_update = || {
+        std::thread::scope(|s| {
+            let hs: Vec<_> = (0..4).map(|_| s.spawn(|| index::update(&mut index::open(&cfg).unwrap(), &cfg).map(|_| ()))).collect();
+            for h in hs {
+                h.join().unwrap().unwrap();
+            }
+        })
+    };
+    all_update();
+    index::build_grams(&con).unwrap();
+    assert_eq!(run(&mut con, &cfg, "grep", json!({"pattern": "buzzword"}))["files"], 60);
+    std::fs::remove_dir_all(&dir).unwrap();
+    all_update();
+    assert_eq!(run(&mut con, &cfg, "grep", json!({"pattern": "buzzword"}))["files"], 0);
+    let notes: i64 = con.query_row("SELECT count(*) FROM notes", [], |r| r.get(0)).unwrap();
+    assert_eq!(notes, 5);
+    assert_eq!(rels(&run(&mut con, &cfg, "find", json!({"name": "alpha"}))), vec!["Projects/Alpha.md"]);
+}
