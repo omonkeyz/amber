@@ -2,6 +2,8 @@
 name = "amber-app"
 version = "0.1.1"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/omonkeyz/amber"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

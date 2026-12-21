@@ -2,6 +2,8 @@
 name = "amber"
 version = "0.1.1"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/omonkeyz/amber"
 
 [dependencies]
 rusqlite = { version = "0.44", features = ["bundled"] }

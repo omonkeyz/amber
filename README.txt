@@ -61,3 +61,9 @@ Needs Rust, Node.js and the Microsoft C++ build tools.
   npx tauri build
 
 The installer ends up in target\release\bundle\nsis. Run the tests with "cargo test".
+
+
+LICENSE
+
+Amber is open source under the MIT license: anyone may use, change and share it, also
+commercially, as long as the copyright notice stays with it. See the file LICENSE.
